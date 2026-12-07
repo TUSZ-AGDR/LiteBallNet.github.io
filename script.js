@@ -76,3 +76,32 @@ tabs.forEach((tab, index) => {
 });
 
 activateSport("tennis");
+
+// Hard-scene analysis: one tab per sport controls the breakdown table and gallery.
+const sceneTabs = [...document.querySelectorAll("[data-scene]")];
+const scenePanels = [...document.querySelectorAll("[data-scene-panel]")];
+
+function activateScene(key, focusTab = false) {
+  sceneTabs.forEach((tab) => {
+    const active = tab.dataset.scene === key;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    if (active && focusTab) tab.focus();
+  });
+
+  scenePanels.forEach((panel) => {
+    panel.hidden = panel.dataset.scenePanel !== key;
+  });
+}
+
+sceneTabs.forEach((tab, index) => {
+  tab.addEventListener("click", () => activateScene(tab.dataset.scene));
+  tab.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const delta = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1;
+    const next = (index + delta + sceneTabs.length) % sceneTabs.length;
+    activateScene(sceneTabs[next].dataset.scene, true);
+  });
+});

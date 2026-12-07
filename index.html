@@ -7,8 +7,8 @@
     <meta name="theme-color" content="#f7f8fa" />
     <title>LiteBallNet · ICASSP 2027</title>
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-    <link rel="stylesheet" href="styles.css?v=9" />
-    <script defer src="script.js?v=7"></script>
+    <link rel="stylesheet" href="styles.css?v=14" />
+    <script defer src="script.js?v=8"></script>
   </head>
 
   <body>
@@ -17,7 +17,7 @@
       <a class="wordmark" href="#top">LiteBallNet</a>
       <div class="nav-links">
         <a href="#abstract">Abstract</a><a href="#method">Method</a><a href="#demos">Demos</a>
-        <a href="#results">Results</a>
+        <a href="#results">Results</a><a href="#hard-scenes">Analysis</a>
         <!-- ICASSP public version: enable supplementary analysis only for a
              future extended or journal version.
         <a href="#analysis">Analysis</a>
@@ -127,7 +127,68 @@
           </tbody></table></div>
           <figcaption><strong>Table 2.</strong> Cross-sport test F1-score ablation under the 4-pixel protocol.</figcaption>
         </figure>
+
+        <figure class="table-figure hardneg-table">
+          <div class="table-scroll"><table>
+            <thead><tr><th>Hard-negative weight &lambda;</th><th>F1</th><th>Precision</th><th>Recall</th><th>Wrong localisation</th><th>No detection</th><th>Best epoch</th></tr></thead>
+            <tbody>
+              <tr><td>0.02</td><td>0.9423</td><td>0.9670</td><td>0.9188</td><td>45</td><td>113</td><td>54</td></tr>
+              <tr><td>0.05</td><td>0.9336</td><td>0.9665</td><td>0.9029</td><td>51</td><td>138</td><td>44</td></tr>
+              <tr class="ours"><td>0.08 (adopted)</td><td>0.9505</td><td>0.9706</td><td>0.9312</td><td>36</td><td>98</td><td>75</td></tr>
+              <tr><td>0.16</td><td>0.9130</td><td>0.9325</td><td>0.8942</td><td>98</td><td>108</td><td>40</td></tr>
+            </tbody>
+          </table></div>
+          <figcaption><strong>Table 3.</strong> Hard-negative weight sweep on the tennis validation split (seed 37, one run per setting, each reported at its own best epoch and its own validation-selected threshold, 0.90&ndash;0.95). Wrong localisation counts GT-visible frames whose prediction falls outside the 4-pixel radius; No detection counts GT-visible frames with no prediction at all. Raising &lambda; from 0.08 to 0.16 moves the no-detection count only from 98 to 108 while wrong localisations rise from 36 to 98, so an over-strong prior displaces the peak rather than erasing it. The &lambda;=0.08 checkpoint is the full model of Table 2, reported there at the released threshold 0.82 (F1 0.9517).</figcaption>
+        </figure>
       </section>
+
+      <section class="content-section wide-section" id="trajectory">
+        <div class="section-heading"><span>Trajectory level</span><h2>Beyond per-frame F1</h2><p>Frame-level F1 asks only whether the ball is found in a given frame. A tracker can score well per frame and still lose the ball for forty frames, cut one rally into twenty fragments, or follow the right path with a visible frame-to-frame wobble. The four metrics below score the same prediction files that produced Tables 1 and 2; they need no extra inference and no extra checkpoint.</p></div>
+
+        <figure class="table-figure trajectory-table">
+          <div class="table-scroll"><table class="wide-table trajectory-wide">
+            <thead><tr><th>Configuration</th><th>Parameters</th><th>Interruptions</th><th>Per 100 frames</th><th>Stable coverage</th><th>Jitter p95 (px)</th><th>Hit rate</th></tr></thead>
+            <tbody>
+              <tr><td>Lightweight baseline</td><td>43,132</td><td>297</td><td>5.48</td><td>0.691</td><td>60.9</td><td>0.889</td></tr>
+              <tr><td>+ Coordinate Attention</td><td>45,644</td><td>236</td><td>4.36</td><td>0.765</td><td>6.21</td><td>0.904</td></tr>
+              <tr><td>+ hard-negative objective</td><td>43,132</td><td>227</td><td>4.19</td><td>0.787</td><td>24.11</td><td>0.912</td></tr>
+              <tr class="ours"><td>Full proposed model</td><td>45,644</td><td>179</td><td>3.30</td><td>0.843</td><td>3.01</td><td>0.926</td></tr>
+            </tbody>
+          </table></div>
+          <figcaption><strong>Table 4.</strong> Trajectory-level ablation on the tennis test split (5,418 GT-visible frames, 30 clips, 34 visible segments), seed 37, at the released threshold 0.82. Note that the hard-negative-only row improves continuity while leaving peak stability at 24.1&thinsp;px: the two mechanisms act on different failure modes and are complementary rather than interchangeable. On the validation split the same baseline-to-full comparison runs 98 &rarr; 56 interruptions (5.03 &rarr; 2.88 per 100 frames), coverage 0.741 &rarr; 0.862 and jitter p95 7.5 &rarr; 2.0 px.</figcaption>
+        </figure>
+
+        <p class="method-note"><strong>Reading the table.</strong> Against the lightweight baseline, the full model removes 118 of 297 interruptions, keeps 84.3% of visible frames inside a continuously tracked run instead of 69.1%, and collapses jitter p95 from 60.9 to 3.0 px, for 2,512 additional parameters and no additional inference cost.</p>
+
+        <h3 class="traj-subhead">How each metric is computed</h3>
+        <p class="traj-lede">These quantities are defined here rather than borrowed from the literature, so the exact convention matters. All of them are computed on GT-visible frames only, in the 360&thinsp;&times;&thinsp;640 network input space, with the same 4-pixel match radius as the frame-level tables.</p>
+
+        <dl class="metric-defs">
+          <div>
+            <dt>Hit<span>true positive</span></dt>
+            <dd>A GT-visible frame whose predicted centre <em>p<sub>t</sub></em> satisfies <code>&#8214;p<sub>t</sub> &minus; g<sub>t</sub>&#8214; &le; r</code> against its label <em>g<sub>t</sub></em>, with <code>r = 4 px</code>. A visible frame outside the radius is a <em>wrong localisation</em>; a visible frame with no prediction at all is a <em>no-detection</em> frame. The two are counted separately everywhere.</dd>
+          </div>
+          <div>
+            <dt>Interruptions<span>consecutive-miss events</span></dt>
+            <dd>Let each GT-visible frame be in one of three states: hit, wrong localisation, or no detection. An interruption is a <strong>maximal run of consecutive visible frames that are not hits</strong>; the run ends at the first hit, at an invisible frame, or at the end of a visible segment. An invisible frame therefore never starts or extends an interruption &mdash; there is nothing to find there. Reporting the run count rather than the frame count is what distinguishes one 40-frame loss from forty one-frame losses.</dd>
+            <dd><code>Interruptions per 100 visible frames = 100 &middot; N<sub>int</sub> / V</code>&nbsp;&nbsp;with <code>N<sub>int</sub></code> the number of runs and <code>V</code> the number of GT-visible frames.</dd>
+          </div>
+          <div>
+            <dt>Stable coverage<span>stable-run coverage</span></dt>
+            <dd>A <em>stable run</em> is a maximal run of consecutive hits of length at least <code>15 frames</code> (the min-run setting). Coverage is the share of visible frames that belong to such a run: <code>coverage = (&Sigma; length of stable runs) / V</code>. A single-frame dropout that the tracker otherwise bridges breaks a run without moving coverage much, which is exactly the difference between a real track and a lucky per-frame score.</dd>
+          </div>
+          <div>
+            <dt>Jitter p95<span>localisation jitter</span></dt>
+            <dd>Write the per-frame error <code>e<sub>t</sub> = p<sub>t</sub> &minus; g<sub>t</sub></code>. Jitter is the error after removing its local mean over a 5-frame window (2 frames on each side):<br /><code>L<sub>t</sub> = &#8214; e<sub>t</sub> &minus; (1/5) &middot; &Sigma;<sub>k=&minus;2..2</sub> e<sub>t+k</sub> &#8214;</code><br />A constant lag or a constant bias therefore does not register as jitter, and subtracting the label path means the true ball motion never contributes. <code>L<sub>t</sub></code> is evaluated only on interior frames whose window is complete and that lie inside a run of at least three consecutive tracked frames; <strong>p95</strong> is the 95th percentile of those values. The same filter applied to the label path gives the floor: hand-labelled tennis centres sit on a 0.5-px grid, so label jitter is about 0.80 px and no predictor can beat it at the median. That is why the median of jitter carries no information here and only p95 and the mean are quoted.</dd>
+          </div>
+          <div>
+            <dt>Hit rate<span>frame-level recall</span></dt>
+            <dd><code>hit rate = TP / V</code>, the fraction of GT-visible frames that are hits. It is the same quantity as the Recall column of Tables 1&ndash;2, repeated here so that frame-level and trajectory-level behaviour can be read side by side.</dd>
+          </div>
+        </dl>
+      </section>
+
+
 
       <!-- ICASSP public version: appendix/supplementary analyses are retained
            in the repository but hidden from the public project page. Restore
@@ -146,6 +207,491 @@
         </div>
       </section>
       -->
+
+      <section class="content-section wide-section" id="hard-scenes">
+        <div class="section-heading"><span>Failure analysis</span><h2>Hard-scene robustness</h2><p>Aggregate F1 hides a wide spread across conditions. Every visible test frame is therefore tagged with the hardest scene it contains, and each subset is scored with the same 4-pixel protocol. A frame can carry several conditions at once, so the subsets overlap.</p></div>
+
+        <div class="scene-legend" aria-label="Annotation convention">
+          <span><i class="ring ring--gt"></i>Green ring · ground truth</span>
+          <span><i class="ring ring--pred"></i>Red ring · prediction</span>
+          <span>Concentric rings mark a correct detection; a green ring alone marks a miss; separated rings joined by a grey line mark a localisation error.</span>
+        </div>
+
+        <figure class="table-figure scene-matrix">
+          <div class="table-scroll"><table>
+            <thead><tr><th>Hard scene</th><th>Tennis</th><th>Badminton</th><th>Table tennis</th></tr></thead>
+            <tbody>
+              <tr><td>Court line</td><td class="is-weak">0.6832</td><td>0.8770</td><td>1.0000</td></tr>
+              <tr><td>Net</td><td>0.9656</td><td>0.8948</td><td>1.0000</td></tr>
+              <tr><td>Highlight</td><td class="is-weak">0.6364</td><td>0.8684</td><td>1.0000</td></tr>
+              <tr><td>Player clothing</td><td>0.8606</td><td>0.8619</td><td>0.9448</td></tr>
+              <tr><td>Ball-like objects / occlusion</td><td class="is-weak">0.5679</td><td class="is-weak">0.6768</td><td>0.8906</td></tr>
+              <tr><td>Fast motion</td><td class="is-weak">0.8240</td><td class="is-weak">0.7893</td><td>0.9892</td></tr>
+              <tr><td>Frame edge</td><td>0.9427</td><td>0.9449</td><td class="is-weak">0.4516</td></tr>
+              <tr class="scene-total"><td>Overall</td><td>0.9390</td><td>0.9169</td><td>0.9859</td></tr>
+            </tbody>
+          </table></div>
+          <figcaption><strong>Table 5.</strong> F1-score per hard scene. Shaded cells fall below 0.85, the practical operating floor for downstream tracking. A frame may satisfy several scene conditions at once, so scene subsets overlap and do not sum to the split total.</figcaption>
+        </figure>
+
+        <div class="analysis-grid scene-curves">
+          <figure class="paper-figure bordered-figure">
+            <a class="figure-link" href="assets/figures/fig_s11_f1_vs_speed.png" target="_blank" rel="noreferrer"><img src="assets/figures/fig_s11_f1_vs_speed.png" alt="F1-score against ball speed in pixels per frame for tennis, badminton and table tennis" width="1012" height="594" loading="lazy" decoding="async" /></a>
+            <figcaption><span><strong>Figure 3.</strong> F1 against ball speed follows a U-shape. Tennis reaches 0.918 at 1.6 px/frame, peaks at 0.972 near 3.5 px/frame, and drops to 0.908 at 13.6 px/frame. The slow end is depressed because the ball often rests beside players and overlaps clothing or the racket; the fast end is limited by motion blur.</span></figcaption>
+          </figure>
+          <figure class="paper-figure bordered-figure">
+            <a class="figure-link" href="assets/figures/fig_s12_f1_vs_position.png" target="_blank" rel="noreferrer"><img src="assets/figures/fig_s12_f1_vs_position.png" alt="F1-score against the vertical position of the ball in the frame for tennis, badminton and table tennis" width="1012" height="594" loading="lazy" decoding="async" /></a>
+            <figcaption><span><strong>Figure 4.</strong> F1 against the vertical position of the ball. For tennis the far court (top of frame, smallest ball) scores 0.891, the mid court 0.972 and the near court 0.933. The far end suffers because the ball is under one pixel wide and merges into noise, and because the upper half carries roughly twice the background texture; the near end suffers from larger displacement and player occlusion.</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="scene-shell">
+          <div class="scene-tabs" role="tablist" aria-label="Hard-scene breakdown by sport">
+            <button class="scene-tab is-active" role="tab" aria-selected="true" aria-controls="scene-panel-tennis" data-scene="tennis"><span>Tennis</span><strong>F1 0.9390</strong></button>
+            <button class="scene-tab" role="tab" aria-selected="false" aria-controls="scene-panel-badminton" data-scene="badminton"><span>Badminton</span><strong>F1 0.9169</strong></button>
+            <button class="scene-tab" role="tab" aria-selected="false" aria-controls="scene-panel-table-tennis" data-scene="table-tennis"><span>Table tennis</span><strong>F1 0.9859</strong></button>
+          </div>
+          <div class="scene-panel" data-scene-panel="tennis">
+            <div class="scene-summary">
+              <div><span>Split</span><strong>Tennis · test</strong></div>
+              <div><span>Visible frames</span><strong>5,418</strong></div>
+              <div><span>Precision</span><strong>0.9522</strong></div>
+              <div><span>Recall</span><strong>0.9262</strong></div>
+              <div><span>F1</span><strong>0.9390</strong></div>
+            </div>
+            <figure class="table-figure scene-detail">
+              <div class="table-scroll"><table>
+                <thead><tr><th>Hard scene</th><th>Visible frames</th><th>Share</th><th>Precision</th><th>Recall</th><th>F1</th><th>Error (px)</th></tr></thead>
+                <tbody>
+              <tr class="scene-total"><td>Overall</td><td>5,418</td><td>—</td><td>0.9522</td><td>0.9262</td><td>0.9390</td><td>—</td></tr>
+              <tr><td>Court line</td><td>120</td><td>2.2%</td><td>0.8415</td><td>0.5750</td><td>0.6832</td><td>1.13</td></tr>
+              <tr><td>Net</td><td>819</td><td>15.1%</td><td>0.9704</td><td>0.9609</td><td>0.9656</td><td>0.88</td></tr>
+              <tr><td>Highlight</td><td>81</td><td>1.5%</td><td>0.8235</td><td>0.5185</td><td>0.6364</td><td>1.30</td></tr>
+              <tr><td>Player clothing</td><td>471</td><td>8.7%</td><td>0.8984</td><td>0.8259</td><td>0.8606</td><td>1.03</td></tr>
+              <tr><td>Ball-like objects / occlusion</td><td>46</td><td>0.8%</td><td>0.6571</td><td>0.5000</td><td>0.5679</td><td>1.48</td></tr>
+              <tr><td>Fast motion</td><td>254</td><td>4.7%</td><td>0.8374</td><td>0.8110</td><td>0.8240</td><td>1.26</td></tr>
+              <tr><td>Frame edge</td><td>119</td><td>2.2%</td><td>0.9907</td><td>0.8992</td><td>0.9427</td><td>0.87</td></tr>
+                </tbody>
+              </table></div>
+              <figcaption><strong>Table 6.</strong> Per-scene breakdown on the Tennis test split. Share is the fraction of visible frames carrying the condition; Error is the mean localisation error in pixels.</figcaption>
+            </figure>
+            <div class="evidence-stack scene-gallery">
+              <details>
+                <summary><span>Court line</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Near-white pixels ≥ 9% inside the ball-centre annulus, adjacent to the ball</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image3.jpg" alt="Tennis example, Court line, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f66<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image4.jpg" alt="Tennis example, Court line, off by 17 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip8 f9<em class="is-fail">Off by 17 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image5.jpg" alt="Tennis example, Court line, off by 206 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f9<em class="is-fail">Off by 206 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image6.jpg" alt="Tennis example, Court line, off by 8 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip6 f9<em class="is-fail">Off by 8 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image7.jpg" alt="Tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f298<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image8.jpg" alt="Tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f54<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image9.jpg" alt="Tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip1 f58<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image10.jpg" alt="Tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip1 f4<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image11.jpg" alt="Tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip8 f21<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Net</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 15 px of the net band (22 px around the table midpoint for table tennis)</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image12.jpg" alt="Tennis example, Net, off by 68 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip2 f130<em class="is-fail">Off by 68 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image13.jpg" alt="Tennis example, Net, off by 17 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip5 f4<em class="is-fail">Off by 17 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image14.jpg" alt="Tennis example, Net, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip3 f40<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image15.jpg" alt="Tennis example, Net, off by 131 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip1 f14<em class="is-fail">Off by 131 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image16.jpg" alt="Tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip3 f26<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image17.jpg" alt="Tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip3 f311<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image18.jpg" alt="Tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip4 f9<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image19.jpg" alt="Tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip5 f20<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image20.jpg" alt="Tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip7 f259<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Highlight</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">The ball neighbourhood is brighter than the frame median</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image21.jpg" alt="Tennis example, Highlight, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f12<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image22.jpg" alt="Tennis example, Highlight, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip1 f286<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image23.jpg" alt="Tennis example, Highlight, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f297<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image4.jpg" alt="Tennis example, Highlight, off by 17 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip8 f9<em class="is-fail">Off by 17 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image24.jpg" alt="Tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip6 f8<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image25.jpg" alt="Tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f64<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image26.jpg" alt="Tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f48<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image27.jpg" alt="Tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip8 f19<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image28.jpg" alt="Tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f217<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Player clothing</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 25 px of, or inside, a foreground player region</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image29.jpg" alt="Tennis example, Player clothing, off by 10 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f136<em class="is-fail">Off by 10 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image30.jpg" alt="Tennis example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f519<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image6.jpg" alt="Tennis example, Player clothing, off by 8 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip6 f9<em class="is-fail">Off by 8 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image31.jpg" alt="Tennis example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f53<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image32.jpg" alt="Tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip1 f164<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image33.jpg" alt="Tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f296<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image25.jpg" alt="Tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f64<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image34.jpg" alt="Tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip8 f7<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image35.jpg" alt="Tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip3 f166<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Ball-like objects / occlusion</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">The ball is occluded by a foreground region, or a same-colour blob lies within 160 px</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image29.jpg" alt="Tennis example, Ball-like objects / occlusion, off by 10 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f136<em class="is-fail">Off by 10 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image30.jpg" alt="Tennis example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f519<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image6.jpg" alt="Tennis example, Ball-like objects / occlusion, off by 8 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip6 f9<em class="is-fail">Off by 8 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image31.jpg" alt="Tennis example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f53<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image32.jpg" alt="Tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip1 f164<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image33.jpg" alt="Tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f296<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image25.jpg" alt="Tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip7 f64<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image34.jpg" alt="Tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip8 f7<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image35.jpg" alt="Tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip3 f166<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Fast motion</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Frame-to-frame displacement in the top 5% for the sport (17 / 16 / 12 px)</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image36.jpg" alt="Tennis example, Fast motion, off by 20 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip12 f137<em class="is-fail">Off by 20 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image37.jpg" alt="Tennis example, Fast motion, off by 4 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip1 f25<em class="is-fail">Off by 4 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image38.jpg" alt="Tennis example, Fast motion, off by 12 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip2 f5<em class="is-fail">Off by 12 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image39.jpg" alt="Tennis example, Fast motion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip3 f37<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image40.jpg" alt="Tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip6 f247<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image41.jpg" alt="Tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip2 f82<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image42.jpg" alt="Tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip3 f82<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image43.jpg" alt="Tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip9 f55<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image44.jpg" alt="Tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip9 f190<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Frame edge</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 25 px of the frame border</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image45.jpg" alt="Tennis example, Frame edge, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip2 f94<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image46.jpg" alt="Tennis example, Frame edge, off by 4 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip5 f78<em class="is-fail">Off by 4 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image47.jpg" alt="Tennis example, Frame edge, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip6 f65<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image48.jpg" alt="Tennis example, Frame edge, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip7 f12<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image49.jpg" alt="Tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip3 f382<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image50.jpg" alt="Tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game10/Clip11 f38<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image51.jpg" alt="Tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip5 f187<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image52.jpg" alt="Tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game8/Clip7 f330<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image53.jpg" alt="Tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>game9/Clip1 f12<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="scene-panel" data-scene-panel="badminton" hidden>
+            <div class="scene-summary">
+              <div><span>Split</span><strong>Badminton · valid</strong></div>
+              <div><span>Visible frames</span><strong>8,754</strong></div>
+              <div><span>Precision</span><strong>0.9374</strong></div>
+              <div><span>Recall</span><strong>0.8973</strong></div>
+              <div><span>F1</span><strong>0.9169</strong></div>
+            </div>
+            <figure class="table-figure scene-detail">
+              <div class="table-scroll"><table>
+                <thead><tr><th>Hard scene</th><th>Visible frames</th><th>Share</th><th>Precision</th><th>Recall</th><th>F1</th><th>Error (px)</th></tr></thead>
+                <tbody>
+              <tr class="scene-total"><td>Overall</td><td>8,754</td><td>—</td><td>0.9374</td><td>0.8973</td><td>0.9169</td><td>—</td></tr>
+              <tr><td>Court line</td><td>2,746</td><td>31.4%</td><td>0.9487</td><td>0.8154</td><td>0.8770</td><td>0.93</td></tr>
+              <tr><td>Net</td><td>1,128</td><td>12.9%</td><td>0.9566</td><td>0.8404</td><td>0.8948</td><td>0.90</td></tr>
+              <tr><td>Highlight</td><td>1,034</td><td>11.8%</td><td>0.9353</td><td>0.8104</td><td>0.8684</td><td>1.04</td></tr>
+              <tr><td>Player clothing</td><td>3,653</td><td>41.7%</td><td>0.9445</td><td>0.7925</td><td>0.8619</td><td>0.96</td></tr>
+              <tr><td>Ball-like objects / occlusion</td><td>1,197</td><td>13.7%</td><td>0.8638</td><td>0.5564</td><td>0.6768</td><td>1.10</td></tr>
+              <tr><td>Fast motion</td><td>397</td><td>4.5%</td><td>0.8448</td><td>0.7406</td><td>0.7893</td><td>1.59</td></tr>
+              <tr><td>Frame edge</td><td>377</td><td>4.3%</td><td>0.9828</td><td>0.9098</td><td>0.9449</td><td>1.01</td></tr>
+                </tbody>
+              </table></div>
+              <figcaption><strong>Table 6.</strong> Per-scene breakdown on the Badminton valid split. Share is the fraction of visible frames carrying the condition; Error is the mean localisation error in pixels.</figcaption>
+            </figure>
+            <div class="evidence-stack scene-gallery">
+              <details>
+                <summary><span>Court line</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Near-white pixels ≥ 9% inside the ball-centre annulus, adjacent to the ball</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image54.jpg" alt="Badminton example, Court line, off by 67 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f728<em class="is-fail">Off by 67 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image55.jpg" alt="Badminton example, Court line, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match21/2_12_08 f208<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image56.jpg" alt="Badminton example, Court line, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match15/2_19_14 f119<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image57.jpg" alt="Badminton example, Court line, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match21/2_12_08 f85<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image58.jpg" alt="Badminton example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match21/2_12_08 f67<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image59.jpg" alt="Badminton example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match21/2_12_08 f99<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image60.jpg" alt="Badminton example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match8/3_21_13 f322<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image61.jpg" alt="Badminton example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match8/3_21_13 f310<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image62.jpg" alt="Badminton example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match21/2_12_08 f9<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Net</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 15 px of the net band (22 px around the table midpoint for table tennis)</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image63.jpg" alt="Badminton example, Net, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f60<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image64.jpg" alt="Badminton example, Net, off by 7 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match14/2_21_17 f26<em class="is-fail">Off by 7 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image65.jpg" alt="Badminton example, Net, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match11/2_15_04 f9<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image66.jpg" alt="Badminton example, Net, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match12/3_03_03 f319<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image67.jpg" alt="Badminton example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f296<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image68.jpg" alt="Badminton example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match11/2_15_04 f139<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image69.jpg" alt="Badminton example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match11/2_15_04 f236<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image70.jpg" alt="Badminton example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match11/2_15_04 f473<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image71.jpg" alt="Badminton example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match12/3_03_03 f96<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Highlight</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">The ball neighbourhood is brighter than the frame median</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image72.jpg" alt="Badminton example, Highlight, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match5/2_20_17 f157<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image73.jpg" alt="Badminton example, Highlight, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match12/3_03_03 f32<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image74.jpg" alt="Badminton example, Highlight, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match14/2_21_17 f333<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image54.jpg" alt="Badminton example, Highlight, off by 67 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f728<em class="is-fail">Off by 67 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image75.jpg" alt="Badminton example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match4/3_18_17 f426<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image76.jpg" alt="Badminton example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match12/3_03_03 f323<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image77.jpg" alt="Badminton example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match4/3_18_17 f534<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image78.jpg" alt="Badminton example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match12/3_03_03 f122<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image79.jpg" alt="Badminton example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match14/2_21_17 f51<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Player clothing</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 25 px of, or inside, a foreground player region</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image80.jpg" alt="Badminton example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f47<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image81.jpg" alt="Badminton example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f160<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image82.jpg" alt="Badminton example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f181<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image83.jpg" alt="Badminton example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f215<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image84.jpg" alt="Badminton example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f345<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image85.jpg" alt="Badminton example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f450<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image86.jpg" alt="Badminton example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f26<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image87.jpg" alt="Badminton example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f41<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image88.jpg" alt="Badminton example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f52<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Ball-like objects / occlusion</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">The ball is occluded by a foreground region, or a same-colour blob lies within 160 px</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image80.jpg" alt="Badminton example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f47<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image81.jpg" alt="Badminton example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f160<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image82.jpg" alt="Badminton example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f181<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image83.jpg" alt="Badminton example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f215<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image84.jpg" alt="Badminton example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f345<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image85.jpg" alt="Badminton example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f450<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image86.jpg" alt="Badminton example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f26<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image87.jpg" alt="Badminton example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f41<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image88.jpg" alt="Badminton example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f52<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Fast motion</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Frame-to-frame displacement in the top 5% for the sport (17 / 16 / 12 px)</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image89.jpg" alt="Badminton example, Fast motion, off by 5 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f100<em class="is-fail">Off by 5 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image90.jpg" alt="Badminton example, Fast motion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f211<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image91.jpg" alt="Badminton example, Fast motion, off by 10 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f264<em class="is-fail">Off by 10 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image92.jpg" alt="Badminton example, Fast motion, off by 82 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f89<em class="is-fail">Off by 82 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image93.jpg" alt="Badminton example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match1/1_06_09 f46<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image94.jpg" alt="Badminton example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f226<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image95.jpg" alt="Badminton example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f424<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image96.jpg" alt="Badminton example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f466<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image97.jpg" alt="Badminton example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f592<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Frame edge</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 25 px of the frame border</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image98.jpg" alt="Badminton example, Frame edge, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match15/2_19_14 f527<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image99.jpg" alt="Badminton example, Frame edge, off by 76 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match5/2_20_17 f376<em class="is-fail">Off by 76 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image100.jpg" alt="Badminton example, Frame edge, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match20/2_19_14 f148<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image101.jpg" alt="Badminton example, Frame edge, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match12/3_03_03 f403<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image102.jpg" alt="Badminton example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match13/2_17_11 f228<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image103.jpg" alt="Badminton example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f101<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image104.jpg" alt="Badminton example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match10/2_14_08 f489<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image105.jpg" alt="Badminton example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match13/2_17_11 f346<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image106.jpg" alt="Badminton example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>match9/1_07_14 f146<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="scene-panel" data-scene-panel="table-tennis" hidden>
+            <div class="scene-summary">
+              <div><span>Split</span><strong>Table tennis · test</strong></div>
+              <div><span>Visible frames</span><strong>6,841</strong></div>
+              <div><span>Precision</span><strong>0.9777</strong></div>
+              <div><span>Recall</span><strong>0.9942</strong></div>
+              <div><span>F1</span><strong>0.9859</strong></div>
+            </div>
+            <figure class="table-figure scene-detail">
+              <div class="table-scroll"><table>
+                <thead><tr><th>Hard scene</th><th>Visible frames</th><th>Share</th><th>Precision</th><th>Recall</th><th>F1</th><th>Error (px)</th></tr></thead>
+                <tbody>
+              <tr class="scene-total"><td>Overall</td><td>6,841</td><td>—</td><td>0.9777</td><td>0.9942</td><td>0.9859</td><td>—</td></tr>
+              <tr><td>Court line</td><td>147</td><td>2.1%</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>0.57</td></tr>
+              <tr><td>Net</td><td>511</td><td>7.5%</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>0.34</td></tr>
+              <tr><td>Highlight</td><td>122</td><td>1.8%</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>0.63</td></tr>
+              <tr><td>Player clothing</td><td>185</td><td>2.7%</td><td>0.9661</td><td>0.9243</td><td>0.9448</td><td>0.53</td></tr>
+              <tr><td>Ball-like objects / occlusion</td><td>67</td><td>1.0%</td><td>0.9344</td><td>0.8507</td><td>0.8906</td><td>0.55</td></tr>
+              <tr><td>Fast motion</td><td>326</td><td>4.8%</td><td>0.9908</td><td>0.9877</td><td>0.9892</td><td>0.60</td></tr>
+              <tr><td>Frame edge</td><td>17</td><td>0.2%</td><td>0.5000</td><td>0.4118</td><td>0.4516</td><td>1.00</td></tr>
+                </tbody>
+              </table></div>
+              <figcaption><strong>Table 6.</strong> Per-scene breakdown on the Table tennis test split. Share is the fraction of visible frames carrying the condition; Error is the mean localisation error in pixels.</figcaption>
+            </figure>
+            <div class="evidence-stack scene-gallery">
+              <details>
+                <summary><span>Court line</span><small>9 examples · 0 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Near-white pixels ≥ 9% inside the ball-centre annulus, adjacent to the ball</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image107.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip3 f245<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image108.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip26 f2523<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image109.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip30 f2726<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image110.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip8 f588<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image111.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip22 f2318<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image112.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip28 f2623<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image113.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip4 f358<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image114.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip1 f121<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image115.jpg" alt="Table tennis example, Court line, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip15 f1033<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Net</span><small>9 examples · 0 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 15 px of the net band (22 px around the table midpoint for table tennis)</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image116.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_4/Clip60 f9778<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image117.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_5/Clip26 f5372<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image118.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip15 f1543<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image119.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip16 f1581<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image120.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip17 f1635<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image121.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip20 f1767<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image122.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip16 f1062<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image123.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_5/Clip2 f403<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image124.jpg" alt="Table tennis example, Net, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_5/Clip4 f779<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Highlight</span><small>9 examples · 0 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">The ball neighbourhood is brighter than the frame median</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image125.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip30 f2727<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image108.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip26 f2523<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image126.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip8 f587<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image127.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip4 f359<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image111.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip22 f2318<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image128.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip28 f2624<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image129.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip3 f246<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image130.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip1 f120<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image131.jpg" alt="Table tennis example, Highlight, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip15 f1034<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Player clothing</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 25 px of, or inside, a foreground player region</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image132.jpg" alt="Table tennis example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip33 f15457<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image133.jpg" alt="Table tennis example, Player clothing, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip4 f379<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image134.jpg" alt="Table tennis example, Player clothing, off by 481 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip12 f813<em class="is-fail">Off by 481 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image135.jpg" alt="Table tennis example, Player clothing, off by 5 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip14 f925<em class="is-fail">Off by 5 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image136.jpg" alt="Table tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip22 f1890<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image137.jpg" alt="Table tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip3 f328<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image138.jpg" alt="Table tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip32 f15408<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image139.jpg" alt="Table tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_3/Clip13 f3335<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image140.jpg" alt="Table tennis example, Player clothing, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_3/Clip15 f3452<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Ball-like objects / occlusion</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">The ball is occluded by a foreground region, or a same-colour blob lies within 160 px</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image132.jpg" alt="Table tennis example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip33 f15457<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image133.jpg" alt="Table tennis example, Ball-like objects / occlusion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip4 f379<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image134.jpg" alt="Table tennis example, Ball-like objects / occlusion, off by 481 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip12 f813<em class="is-fail">Off by 481 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image135.jpg" alt="Table tennis example, Ball-like objects / occlusion, off by 5 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_2/Clip14 f925<em class="is-fail">Off by 5 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image136.jpg" alt="Table tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip22 f1890<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image137.jpg" alt="Table tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip3 f328<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image138.jpg" alt="Table tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip32 f15408<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image139.jpg" alt="Table tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_3/Clip13 f3335<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image140.jpg" alt="Table tennis example, Ball-like objects / occlusion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_3/Clip15 f3452<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Fast motion</span><small>9 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Frame-to-frame displacement in the top 5% for the sport (17 / 16 / 12 px)</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image141.jpg" alt="Table tennis example, Fast motion, off by 5 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_4/Clip37 f5760<em class="is-fail">Off by 5 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image142.jpg" alt="Table tennis example, Fast motion, off by 74 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_5/Clip16 f2347<em class="is-fail">Off by 74 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image143.jpg" alt="Table tennis example, Fast motion, off by 188 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_4/Clip14 f2232<em class="is-fail">Off by 188 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image144.jpg" alt="Table tennis example, Fast motion, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip4 f379<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image145.jpg" alt="Table tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_3/Clip42 f7584<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image146.jpg" alt="Table tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_6/Clip18 f3458<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image147.jpg" alt="Table tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_6/Clip22 f3833<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image148.jpg" alt="Table tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_6/Clip18 f3468<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image149.jpg" alt="Table tennis example, Fast motion, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_4/Clip21 f3751<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+              <details>
+                <summary><span>Frame edge</span><small>8 examples · 4 failures</small></summary>
+                <div class="scene-group-body">
+                  <p class="scene-rule">Ball centre within 25 px of the frame border</p>
+                  <div class="scene-crops">
+                  <figure><img src="assets/hardscenes/image150.jpg" alt="Table tennis example, Frame edge, missed" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip33 f15458<em class="is-fail">Missed</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image151.jpg" alt="Table tennis example, Frame edge, off by 166 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_1/Clip35 f16564<em class="is-fail">Off by 166 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image152.jpg" alt="Table tennis example, Frame edge, off by 171 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_3/Clip42 f7586<em class="is-fail">Off by 171 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image153.jpg" alt="Table tennis example, Frame edge, off by 301 px" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_4/Clip52 f7643<em class="is-fail">Off by 301 px</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image154.jpg" alt="Table tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_5/Clip30 f5535<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image155.jpg" alt="Table tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_4/Clip9 f2051<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image156.jpg" alt="Table tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_4/Clip37 f5759<em>Correct</em></figcaption></figure>
+                  <figure><img src="assets/hardscenes/image157.jpg" alt="Table tennis example, Frame edge, correct" width="360" height="360" loading="lazy" decoding="async" /><figcaption>test_6/Clip18 f3478<em>Correct</em></figcaption></figure>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <p class="scene-note"><strong>What the breakdown shows.</strong> Court lines and highlights account for most tennis failures: F1 falls from 0.939 overall to 0.683 and 0.636, driven mainly by recall (0.575 and 0.519), because the heatmap peak drifts whenever the ball shares the colour and brightness of the court. The net is easier (0.966) since its high-frequency structure helps peak extraction. Occlusion and ball-like objects are the shared weakness of all three sports (0.568 / 0.677 / 0.891); motion blur follows (0.824 / 0.789), while frame edges are only clearly weak in table tennis (0.452, from 17 frames that are mostly truncated annotations).</p>
+      </section>
 
       <section class="content-section" id="deployment">
         <div class="section-heading"><span>Edge deployment</span><h2>One inference graph, sport-specific checkpoints</h2><p>The shared tensor interface allows sport-specific checkpoints to use one RKNN pipeline. Deployment to another supported sport requires checkpoint replacement rather than redesigning the inference graph.</p></div>

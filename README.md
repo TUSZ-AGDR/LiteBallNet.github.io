@@ -2,6 +2,8 @@
 
 这是一个可直接部署到 GitHub Pages 的纯静态项目页。当前公开页面以 `liteballnet_icassp2027.tex` 四页论文为主依据；附录分析已注释隐藏，待未来 journal 扩展版再恢复。
 
+困难场景分析与轨迹层评价两块内容超出四页篇幅，只发布在项目页上，不占论文正文。它们的数字出处、口径说明与「刻意未上网页」的条目都记在 `CONTENT_CHECKLIST.md` 第四、五节。
+
 ## 已纳入网页的论文内容
 
 - 论文标题、作者、单位、通讯作者和资助信息
@@ -12,6 +14,9 @@
 - 45,644 parameters、1.876 GMAC、RTX 3060 Laptop 86.30 FPS，以及 RK3588 NPU INT8 三核并行约 46 FPS（纯推理）
 - Badminton / Table Tennis / Tennis 的 F1：0.9361 / 0.9859 / 0.9517
 - 三段真实跟踪演示、三段 RK3588 NPU 基准部署视频，以及一段跨运动实拍端侧原型视频与对应封面
+- **困难场景分析（`#hard-scenes`）**：7 类场景（球场白线 / 球网 / 高亮区域 / 运动员衣服 / 球状物体与遮挡 / 高速运动 / 画面边缘）× 3 运动的 F1 矩阵，F1–球速与 F1–纵向位置两条难度曲线，三运动各自的逐场景明细表，以及 21 组定性图集（每场景 8–9 张红圈/绿圈裁剪图，默认折叠）
+- **轨迹层评价（`#trajectory`）**：网球 test 上 baseline / +CA / +HN / full 四配置的中断事件、每百帧中断、稳定段覆盖率、抖动 p95 与命中率，并给出这五个自定指标的完整定义与计算公式
+- **HN 权重扫描（表 3）**：λ = 0.02 / 0.05 / 0.08 / 0.16 四点及其错误定位、无检测计数
 - Coordinate Attention、hard-negative mask、帧级消融、置信度案例、局部 HN 对比和时序响应图的源码与资产仍然保留，但在 ICASSP 公开版中已注释隐藏
 
 ## GitHub 仓库地址（录用后启用）
@@ -34,7 +39,9 @@ const REPOSITORY_URL = "https://github.com/TUSZ-AGDR/LiteBallNet";
 4. Branch 选择 `main`，目录选择 `/ (root)`，然后保存。
 5. 发布后地址通常为 `https://YOUR-USERNAME.github.io/LiteBallNet/`。
 
-所有资源都使用相对路径。若修改后仍看到旧页面，先确认新的 `index.html`、`styles.css` 和 `script.js` 已上传，再强制刷新浏览器；当前样式缓存版本号为 `v=7`。
+所有资源都使用相对路径。若修改后仍看到旧页面，先确认新的 `index.html`、`styles.css` 和 `script.js` 已上传，再强制刷新浏览器；当前样式缓存版本号为 `styles.css?v=14`、脚本为 `script.js?v=8`。
+
+页面顺序：Abstract → Method → Demos → Results（表 1–3）→ Trajectory（表 4）→ Hard scenes（表 5–6、图 3–4）→ Deployment → Resources。新增内容由 `CONTENT_CHECKLIST.md` 的第四、五节逐项对照数据出处。
 
 ## 本地预览
 
@@ -56,7 +63,8 @@ LiteBallNet-main/
 ├── CONTENT_CHECKLIST.md
 └── assets/
     ├── favicon.svg
-    ├── figures/       # 论文和附录图：PNG 网页预览 + PDF 原稿
+    ├── figures/       # 论文和附录图：PNG 网页预览 + PDF 原稿；fig_s11/fig_s12 为困难场景难度曲线
+    ├── hardscenes/    # 困难场景定性图集：157 张 360x360 裁剪图，按 imageN 命名
     ├── posters/       # 跟踪输出与 RK3588 部署视频封面
     └── videos/        # H.264 MP4 补充视频；edge/ 存放端侧部署演示
 ```
